@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Soğan Kesme</title>
+<style>
+html, body { margin: 0; padding: 0; height: 100%; background: #24232b; color: #edebe6; overflow: hidden;
+  font-family: ui-monospace, Consolas, monospace; }
+#canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+#canvas:focus { outline: none; }
+#gate { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+#gate form { display: flex; flex-direction: column; gap: 10px; align-items: stretch; width: 220px; }
+#gate label { font-size: 14px; letter-spacing: 1px; }
+#gate input, #gate button { font: inherit; font-size: 16px; padding: 8px 10px; border: 2px solid #5e6672;
+  background: #e3e1db; color: #24232b; border-radius: 0; }
+#gate button { background: #9cc3b0; cursor: pointer; }
+#gate button:disabled { opacity: .6; cursor: wait; }
+#msg { min-height: 1.2em; font-size: 13px; color: #d2d1cc; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0" hidden>Tarayıcın HTML5 canvas desteklemiyor.</canvas>
+<div id="gate">
+  <form id="form" autocomplete="off">
+    <label for="pw">ŞİFRE</label>
+    <input id="pw" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autofocus>
+    <button id="go" type="submit">GİR</button>
+    <div id="msg"></div>
+  </form>
+</div>
+<script src="index.js"></script>
+<script>
+const GODOT_CONFIG = {"args": [], "canvasResizePolicy": 2, "emscriptenPoolSize": 8, "ensureCrossOriginIsolationHeaders": true, "executable": "index", "experimentalVK": false, "fileSizes": {"index.pck": 409732, "index.wasm": 39513091}, "focusCanvas": true, "gdextensionLibs": [], "godotPoolSize": 4};
+const META = {"salt": "3WnHJkiIrpinV78TX+pn+A==", "iv": "SIo9SxcLpNp1ywMW", "iterations": 600000};
+const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const form = document.getElementById('form');
+const msg = document.getElementById('msg');
+const go = document.getElementById('go');
+let packPromise = null;
+
+function fetchPack() {
+  if (!packPromise) {
+    packPromise = fetch('game.bin').then((r) => {
+      if (!r.ok) throw new Error('paket indirilemedi');
+      return r.arrayBuffer();
+    });
+  }
+  return packPromise;
+}
+
+async function decrypt(password) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: b64(META.salt), iterations: META.iterations },
+    base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const data = await fetchPack();
+  return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(META.iv) }, key, data);
+}
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const pw = document.getElementById('pw').value.trim().normalize('NFC');
+  go.disabled = true;
+  msg.textContent = 'Yükleniyor…';
+  let pack;
+  try {
+    pack = await decrypt(pw);
+  } catch (err) {
+    go.disabled = false;
+    msg.textContent = (err && err.name === 'OperationError') ? 'Yanlış şifre' : 'Hata: ' + err.message;
+    return;
+  }
+  document.getElementById('gate').remove();
+  const canvas = document.getElementById('canvas');
+  canvas.hidden = false;
+  const engine = new Engine(GODOT_CONFIG);
+  await engine.init(GODOT_CONFIG.executable);
+  await engine.preloadFile(new Uint8Array(pack), 'index.pck');
+  await engine.start({ args: ['--main-pack', 'index.pck'] });
+});
+</script>
+</body>
+</html>
