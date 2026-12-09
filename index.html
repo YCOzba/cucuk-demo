@@ -10,7 +10,7 @@ html, body { margin: 0; padding: 0; height: 100%; background: #24232b; color: #e
   font-family: ui-monospace, Consolas, monospace; }
 #canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
 #canvas:focus { outline: none; }
-#gate { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+#gate { position: fixed; inset: 0; background: #24232b; display: flex; align-items: center; justify-content: center; }
 #gate form { display: flex; flex-direction: column; gap: 10px; align-items: stretch; width: 220px; }
 #gate label { font-size: 14px; letter-spacing: 1px; }
 #gate input, #gate button { font: inherit; font-size: 16px; padding: 8px 10px; border: 2px solid #5e6672;
@@ -33,7 +33,7 @@ html, body { margin: 0; padding: 0; height: 100%; background: #24232b; color: #e
 <script src="index.js"></script>
 <script>
 const GODOT_CONFIG = {"args": [], "canvasResizePolicy": 2, "emscriptenPoolSize": 8, "ensureCrossOriginIsolationHeaders": true, "executable": "index", "experimentalVK": false, "fileSizes": {"index.pck": 409732, "index.wasm": 39513091}, "focusCanvas": true, "gdextensionLibs": [], "godotPoolSize": 4};
-const META = {"salt": "3WnHJkiIrpinV78TX+pn+A==", "iv": "SIo9SxcLpNp1ywMW", "iterations": 600000};
+const META = {"salt": "72rl6ZqeDV0lolfJ4l2FfQ==", "iv": "WoXbA+MKhe3i87lP", "iterations": 600000};
 const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const form = document.getElementById('form');
 const msg = document.getElementById('msg');
@@ -72,13 +72,22 @@ form.addEventListener('submit', async (e) => {
     msg.textContent = (err && err.name === 'OperationError') ? 'Yanlış şifre' : 'Hata: ' + err.message;
     return;
   }
+  document.getElementById('pw').disabled = true;
+  document.getElementById('canvas').hidden = false;
+  const engine = new Engine(Object.assign({}, GODOT_CONFIG, {
+    onProgress: (cur, total) => {
+      if (total > 0) msg.textContent = 'Yükleniyor %' + Math.floor(cur / total * 100);
+    },
+  }));
+  try {
+    await engine.init(GODOT_CONFIG.executable);
+    await engine.preloadFile(new Uint8Array(pack), 'index.pck');
+    await engine.start({ args: ['--main-pack', 'index.pck'] });
+  } catch (err) {
+    msg.textContent = 'Hata: ' + err.message;
+    return;
+  }
   document.getElementById('gate').remove();
-  const canvas = document.getElementById('canvas');
-  canvas.hidden = false;
-  const engine = new Engine(GODOT_CONFIG);
-  await engine.init(GODOT_CONFIG.executable);
-  await engine.preloadFile(new Uint8Array(pack), 'index.pck');
-  await engine.start({ args: ['--main-pack', 'index.pck'] });
 });
 </script>
 </body>
