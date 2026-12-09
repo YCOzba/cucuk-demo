@@ -32,9 +32,8 @@ html, body { margin: 0; padding: 0; height: 100%; background: #24232b; color: #e
 </div>
 <script src="index.js"></script>
 <script>
-const GODOT_CONFIG = {"args": [], "canvasResizePolicy": 2, "emscriptenPoolSize": 8, "ensureCrossOriginIsolationHeaders": true, "executable": "index", "experimentalVK": false, "fileSizes": {"index.pck": 413368, "index.wasm": 39513091}, "focusCanvas": true, "gdextensionLibs": [], "godotPoolSize": 4};
-const META = {"salt": "RcuZd8N4tzG55ERjbhK38Q==", "iv": "eIGDoSacu5NcBicn", "iterations": 600000};
-const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const GODOT_CONFIG = {"args": [], "canvasResizePolicy": 2, "emscriptenPoolSize": 8, "ensureCrossOriginIsolationHeaders": true, "executable": "index", "experimentalVK": false, "fileSizes": {"index.pck": 413480, "index.wasm": 39513091}, "focusCanvas": true, "gdextensionLibs": [], "godotPoolSize": 4};
+const META = {"iterations": 600000, "v": "2EF6F0E4E742"};
 const form = document.getElementById('form');
 const msg = document.getElementById('msg');
 const go = document.getElementById('go');
@@ -42,7 +41,8 @@ let packPromise = null;
 
 function fetchPack() {
   if (!packPromise) {
-    packPromise = fetch('game.bin').then((r) => {
+    // no-cache: GitHub Pages caches for 10 min; never decrypt an old copy
+    packPromise = fetch('game.bin?v=' + META.v, { cache: 'no-cache' }).then((r) => {
       if (!r.ok) throw new Error('paket indirilemedi');
       return r.arrayBuffer();
     });
@@ -50,18 +50,25 @@ function fetchPack() {
   return packPromise;
 }
 
+// case, Turkish letters and spaces don't matter (same as fold() in web_publish.py)
+function fold(s) {
+  return s.replace(/ı/g, 'i').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, '');
+}
+
 async function decrypt(password) {
+  const buf = new Uint8Array(await fetchPack());
+  const salt = buf.slice(4, 20);
+  const iv = buf.slice(20, 32);
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
   const key = await crypto.subtle.deriveKey(
-    { name: 'PBKDF2', hash: 'SHA-256', salt: b64(META.salt), iterations: META.iterations },
+    { name: 'PBKDF2', hash: 'SHA-256', salt: salt, iterations: META.iterations },
     base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
-  const data = await fetchPack();
-  return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(META.iv) }, key, data);
+  return crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, key, buf.slice(32));
 }
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const pw = document.getElementById('pw').value.trim().normalize('NFC');
+  const pw = fold(document.getElementById('pw').value);
   go.disabled = true;
   msg.textContent = 'Yükleniyor…';
   let pack;
